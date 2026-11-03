@@ -30,30 +30,69 @@ CACHE_FILE="${TMPDIR:-/tmp}/tmux-spotify-now-playing.$(id -u).json"
 # stale song rather than freeze forever.
 STALE_MAX="${SPOTIFY_STALE_MAX:-60}"
 
-cache_age() {
-  [ -f "$CACHE_FILE" ] || { echo 999999; return; }
+# Status-bar calls must never block. If spotify_player's token refresh fails it
+# falls back to interactive OAuth: it opens a browser tab and waits forever for
+# a callback on 127.0.0.1:8989. Without a timeout, every status refresh spawned
+# another hung process and another tab. So: one fetch at a time, a hard
+# timeout, and a long backoff after a timeout (the auth-prompt signature).
+FETCH_TIMEOUT="${SPOTIFY_FETCH_TIMEOUT:-5}"
+AUTH_BACKOFF="${SPOTIFY_AUTH_BACKOFF:-900}"
+LOCK_DIR="${TMPDIR:-/tmp}/tmux-spotify-now-playing.$(id -u).lock"
+BACKOFF_FILE="${TMPDIR:-/tmp}/tmux-spotify-now-playing.$(id -u).backoff"
+
+file_age() {
+  [ -e "$1" ] || { echo 999999; return; }
   local now mtime
   now="$(date +%s)"
-  mtime="$(stat -f %m "$CACHE_FILE" 2>/dev/null || stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0)"
+  mtime="$(stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0)"
   echo $((now - mtime))
 }
 
-age="$(cache_age)"
+# Run `spotify_player get key playback`, killing it after FETCH_TIMEOUT seconds.
+# Prints the output; returns 124 on timeout.
+fetch_playback() {
+  local out pid watcher rc
+  out="$(mktemp "${TMPDIR:-/tmp}/tmux-spotify.XXXXXX")" || return 1
+  spotify_player get key playback >"$out" 2>/dev/null </dev/null &
+  pid=$!
+  ( sleep "$FETCH_TIMEOUT"; kill "$pid" 2>/dev/null ) >/dev/null 2>&1 &
+  watcher=$!
+  wait "$pid"
+  rc=$?
+  kill "$watcher" 2>/dev/null
+  cat "$out"
+  rm -f "$out"
+  # 143 = killed by SIGTERM from the watcher.
+  [ "$rc" -eq 143 ] && return 124
+  return "$rc"
+}
+
+age="$(file_age "$CACHE_FILE")"
 playback=""
+fresh=""
+
+# Clear a stale lock left behind by a crashed run.
+[ "$(file_age "$LOCK_DIR")" -gt $((FETCH_TIMEOUT * 3)) ] && rmdir "$LOCK_DIR" 2>/dev/null
 
 if [ "$age" -lt "$CACHE_TTL" ]; then
   # Fresh cache: reuse it, no API call.
   playback="$(cat "$CACHE_FILE" 2>/dev/null)"
 else
-  # Stale/missing cache: fetch fresh. Discard stderr (auth prompts, 429, etc.).
-  fresh="$(spotify_player get key playback 2>/dev/null)"
+  # Stale/missing cache: fetch fresh, unless backing off after an auth hang or
+  # another fetch is already in flight.
+  if [ "$(file_age "$BACKOFF_FILE")" -ge "$AUTH_BACKOFF" ] && mkdir "$LOCK_DIR" 2>/dev/null; then
+    fresh="$(fetch_playback)"
+    [ $? -eq 124 ] && touch "$BACKOFF_FILE"
+    rmdir "$LOCK_DIR" 2>/dev/null
+  fi
   if echo "$fresh" | jq -e 'type == "object" and .item != null' >/dev/null 2>&1; then
     # Good response with a track: cache it and use it.
     printf '%s' "$fresh" > "$CACHE_FILE" 2>/dev/null
+    rm -f "$BACKOFF_FILE"
     playback="$fresh"
   elif [ "$age" -lt "$STALE_MAX" ]; then
-    # Fetch failed/empty (rate-limited, no device, etc.) but the last known
-    # track is still recent enough: keep showing it to avoid flicker.
+    # Fetch failed/empty/skipped (rate-limited, no device, etc.) but the last
+    # known track is still recent enough: keep showing it to avoid flicker.
     playback="$(cat "$CACHE_FILE" 2>/dev/null)"
   fi
 fi
