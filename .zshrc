@@ -31,7 +31,6 @@ source $ZSH/oh-my-zsh.sh
 # -----------
 
 autoload bashcompinit && bashcompinit
-autoload -Uz compinit && compinit
 complete -C `which aws_completer` aws
 
 # -----------
@@ -39,10 +38,22 @@ complete -C `which aws_completer` aws
 # -----------
 
 export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+
+# Lazy-load nvm (sourcing it eagerly costs ~0.4s per shell)
+_load_nvm() {
+  unset -f nvm node npm npx pnpm corepack 2>/dev/null
+  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+  [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
+}
+for _cmd in nvm node npm npx corepack; do
+  eval "$_cmd() { _load_nvm; $_cmd \"\$@\"; }"
+done
+unset _cmd
 
 export PGUSER=postgres
+
+# Claude Code caps colors to 256 inside tmux unless this is set (truecolor statusline/theme)
+export CLAUDE_CODE_TMUX_TRUECOLOR=1
 
 # ----
 # PATH
@@ -135,7 +146,7 @@ _fzf_comprun() {
 alias gg="lazygit"
 alias sp="spotify_player"
 alias oc="opencode"
-alias jarvis="opencode --port"
+alias jarvis="claude"
 
 if [ -x "$(command -v eza)" ]; then
   alias l="eza --group-directories-first"
