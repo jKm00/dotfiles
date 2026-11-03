@@ -99,6 +99,17 @@ Selective links (directory contains untracked runtime files):
 ~/Library/Application Support/lazygit/config.yml   -> <repo>/.config/lazygit/config.yml
 ```
 
+Agent skills live in `<repo>/.agents/skills`. Only the ones every tool and
+project should load are linked globally:
+
+```text
+~/.agents/skills/unslop     -> <repo>/.agents/skills/unslop
+~/.agents/skills/ultracave  -> <repo>/.agents/skills/ultracave
+```
+
+The rest (notes, ux-designer, branch-review, grill-me) are linked per
+workspace into `<workspace>/.agents/skills/<name>` where they are needed.
+
 `~/.config/git/config` is linked as a single file because the directory also
 holds `~/.config/git/ignore` (machine-local, untracked). Git reads this file
 **alongside** `~/.gitconfig`; identity, credentials, and any work-specific
