@@ -17,12 +17,36 @@
 CONFIG_DIR="$HOME/.config/sketchybar"
 source "$CONFIG_DIR/colors.sh"
 source "$CONFIG_DIR/plugins/icon_map.sh"
+source "$CONFIG_DIR/plugins/icon_overrides.sh"
 
 APPS_BIN="$CONFIG_DIR/helpers/app_list"
 BADGES_BIN="$CONFIG_DIR/helpers/dock_badges"
 STATE_FILE="/tmp/sketchybar_apps_state"      # full visible state (skip no-op renders)
-APPFONT="sketchybar-app-font:Regular:16.0"
 CNTFONT="Hack Nerd Font:Bold:11.0"
+
+# Bundle ids of apps that must stay running but don't belong in the taskbar
+# (background helpers that still register as regular Dock apps).
+HIDDEN_APPS=(
+  com.superultra.Homerow
+)
+
+# Fixed taskbar order (app names as reported by the app-list helper). Open apps
+# listed here come first in this order; any other open app follows in launch
+# order. Apps that aren't running are simply absent.
+APP_ORDER=(
+  "Finder"
+  "Slack"
+  "Microsoft Teams"
+  "Microsoft Outlook"
+  "Spotify"
+  "Ghostty"
+  "Code"
+  "Microsoft Edge"
+  "Google Chrome"
+)
+
+# Machine-specific overrides of the lists above (git-ignored).
+[ -f "$CONFIG_DIR/plugins/apps.local.sh" ] && source "$CONFIG_DIR/plugins/apps.local.sh"
 
 slugify() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '_'; }
 
@@ -35,16 +59,30 @@ FORCE=0
 # missing so we never wipe the bar to an empty row.
 [ -x "$APPS_BIN" ] || exit 0
 APPS=()
-declare -A IS_FRONT
+declare -A IS_FRONT BUNDLE HIDDEN
+for bid in "${HIDDEN_APPS[@]}"; do HIDDEN[$bid]=1; done
 FOCUSED=""
-while IFS='|' read -r app front; do
+while IFS='|' read -r app front bid; do
   [ -z "$app" ] && continue
+  [ -n "$bid" ] && [ -n "${HIDDEN[$bid]}" ] && continue
   APPS+=("$app")
   IS_FRONT["$app"]="$front"
+  BUNDLE["$app"]="$bid"
   [ "$front" = "1" ] && FOCUSED="$app"
 done < <("$APPS_BIN" 2>/dev/null)
 
 [ ${#APPS[@]} -eq 0 ] && exit 0
+
+# Apply APP_ORDER: pinned apps first (in that order), then the rest as-is.
+declare -A OPEN PINNED
+for app in "${APPS[@]}"; do OPEN["$app"]=1; done
+ordered=()
+for app in "${APP_ORDER[@]}"; do
+  PINNED["$app"]=1
+  [ -n "${OPEN[$app]}" ] && ordered+=("$app")
+done
+for app in "${APPS[@]}"; do [ -z "${PINNED[$app]}" ] && ordered+=("$app"); done
+APPS=("${ordered[@]}")
 
 # Dock badges: app name -> count
 declare -A BADGE
@@ -103,7 +141,7 @@ done
 args=()
 for app in "${APPS[@]}"; do
   item="app.$(slugify "$app")"
-  __icon_map "$app"; glyph="$icon_result"
+  __app_icon "$app"; glyph="$icon_result"; font="$icon_font"
   cnt="${BADGE[$app]}"
 
   if [ "$app" = "$FOCUSED" ]; then
@@ -116,19 +154,24 @@ for app in "${APPS[@]}"; do
     bg=(background.drawing=off)
   fi
 
-  # open -a focuses the app (or relaunches it if it has since quit).
-  click="open -a \"$app\""
+  # Focus the app (or relaunch it if it has since quit). Prefer the bundle id:
+  # the process name doesn't always match the .app name (VS Code is "Code").
+  if [ -n "${BUNDLE[$app]}" ]; then
+    click="open -b \"${BUNDLE[$app]}\""
+  else
+    click="open -a \"$app\""
+  fi
 
   if [ -n "$cnt" ]; then
     args+=(--set "$item"
-      icon="$glyph" icon.font="$APPFONT" icon.color="$appcol"
+      icon="$glyph" icon.font="$font" icon.color="$appcol"
       icon.padding_left=8 icon.padding_right=2
       label="$cnt" label.font="$CNTFONT" label.color="$cntcol"
       label.drawing=on label.padding_right=8
       "${bg[@]}" click_script="$click")
   else
     args+=(--set "$item"
-      icon="$glyph" icon.font="$APPFONT" icon.color="$appcol"
+      icon="$glyph" icon.font="$font" icon.color="$appcol"
       icon.padding_left=8 icon.padding_right=8
       label.drawing=off
       "${bg[@]}" click_script="$click")

@@ -2,12 +2,13 @@
 
 source "$HOME/.config/sketchybar/colors.sh"
 source "$HOME/.config/sketchybar/plugins/icon_map.sh"
+source "$HOME/.config/sketchybar/plugins/icon_overrides.sh"
 
 if [ "$SENDER" = "front_app_switched" ]; then
-  __icon_map "$INFO"
+  __app_icon "$INFO"
   sketchybar --set "$NAME" \
     icon="$icon_result" \
-    icon.font="sketchybar-app-font:Regular:16.0" \
+    icon.font="$icon_font" \
     icon.color="$CORAL" \
     label="$INFO" \
     label.color="$FG_STRONG"

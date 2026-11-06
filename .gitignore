@@ -9,3 +9,6 @@ AGENTS.md
 .config/sketchybar/helpers/keyboard_listener
 .config/sketchybar/helpers/dock_badges
 .config/sketchybar/helpers/app_list
+
+# Machine-local sketchybar overrides (app order / icons)
+.config/sketchybar/plugins/*.local.sh

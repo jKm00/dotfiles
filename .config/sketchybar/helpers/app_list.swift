@@ -2,9 +2,11 @@
 // the Dock and the Cmd-Tab switcher — so the bar can render a flat taskbar of
 // open apps (replacing the old AeroSpace per-workspace window query).
 //
-// Output: one "AppName|isFront" line per app, ordered by process id so the row
+// Output: one "AppName|isFront|bundleId" line per app, ordered by process id so the row
 // stays stable as focus moves (only the highlight changes, icons don't shuffle).
-// isFront is 1 for the frontmost app, 0 otherwise, e.g. "Ghostty|1".
+// isFront is 1 for the frontmost app, 0 otherwise, e.g.
+// "Ghostty|1|com.mitchellh.ghostty". The bundle id lets the bar launch apps
+// whose process name differs from the .app name (e.g. VS Code is "Code").
 //
 // Needs no special permissions — NSWorkspace.runningApplications requires no
 // Accessibility/Automation grant. Build:
@@ -22,5 +24,5 @@ let apps = ws.runningApplications
 for app in apps {
     guard let name = app.localizedName, !name.isEmpty else { continue }
     let isFront = (app.processIdentifier == front) ? "1" : "0"
-    print("\(name)|\(isFront)")
+    print("\(name)|\(isFront)|\(app.bundleIdentifier ?? "")")
 }
