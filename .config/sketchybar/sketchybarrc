@@ -10,6 +10,7 @@ source "$CONFIG_DIR/colors.sh"
 
 ##### Custom events #####
 sketchybar --add event keyboard_change
+sketchybar --add event agent_attention   # fired by tmux/hooks/agent-attention.sh
 
 ##### Keyboard-layout listener #####
 # Instant input-source updates via a tiny Swift listener on the TIS
@@ -93,7 +94,7 @@ sketchybar --add item apps_manager left \
     updates=on \
     update_freq=5 \
     script="$PLUGIN_DIR/apps.sh" \
-  --subscribe apps_manager front_app_switched system_woke
+  --subscribe apps_manager front_app_switched system_woke agent_attention
 
 ##### Front app (left) #####
 sketchybar --add item front_app left \

@@ -19,5 +19,9 @@ function __app_icon() {
   if declare -F __app_icon_local >/dev/null && __app_icon_local "$1"; then
     return
   fi
+  case "$1" in
+    "qemu-system-"*)  # Android emulator runs as a bare qemu process
+      icon_result=":android:"; icon_font="$APP_ICON_FONT"; return ;;
+  esac
   __icon_map "$1"; icon_font="$APP_ICON_FONT"
 }

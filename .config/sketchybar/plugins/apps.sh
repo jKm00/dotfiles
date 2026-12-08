@@ -10,6 +10,7 @@
 # Dock can stay hidden. Clicking an icon focuses (or relaunches) that app.
 #
 # Triggers: front_app_switched (instant focus/launch/quit changes), system_woke,
+# agent_attention (an agent session in tmux needs input),
 # and a slow poll (safety net for launches/quits that don't move focus, plus the
 # Dock-badge refresh). Rendering is incremental and a no-op run exits early, so
 # the poll never redraws items under the cursor.
@@ -65,10 +66,13 @@ FOCUSED=""
 while IFS='|' read -r app front bid; do
   [ -z "$app" ] && continue
   [ -n "$bid" ] && [ -n "${HIDDEN[$bid]}" ] && continue
+  [ "$front" = "1" ] && FOCUSED="$app"
+  # Guard against duplicate names (the helper suffixes them, but just in case):
+  # a duplicate item makes `--move X after X` crash sketchybar.
+  [ -n "${IS_FRONT[$app]+x}" ] && continue
   APPS+=("$app")
   IS_FRONT["$app"]="$front"
   BUNDLE["$app"]="$bid"
-  [ "$front" = "1" ] && FOCUSED="$app"
 done < <("$APPS_BIN" 2>/dev/null)
 
 [ ${#APPS[@]} -eq 0 ] && exit 0
@@ -91,6 +95,25 @@ if [ -x "$BADGES_BIN" ]; then
     [ -n "$app" ] && BADGE["$app"]="$cnt"
   done < <("$BADGES_BIN" 2>/dev/null)
 fi
+
+# AI agent sessions waiting for input (tmux windows flagged by
+# ~/.config/tmux/hooks/agent-attention.sh) show as a badge on Ghostty.
+AGENT_HOOK="$HOME/.config/tmux/hooks/agent-attention.sh"
+if [ -n "${OPEN[Ghostty]}" ] && [ -x "$AGENT_HOOK" ]; then
+  agents="$("$AGENT_HOOK" count 2>/dev/null)"
+  [ "${agents:-0}" -gt 0 ] && BADGE["Ghostty"]="$agents"
+fi
+
+# Emulator instances (helper lists them as "qemu-system-*#pid"): label each
+# with its AVD name from the `@<avd>` launch arg, e.g. "mock-2".
+declare -A TAG
+for app in "${APPS[@]}"; do
+  case "$app" in
+    qemu-system-*"#"*)
+      avd="$(ps -o args= -p "${app##*#}" 2>/dev/null | grep -o '@[^ ]*' | head -1)"
+      TAG["$app"]="${avd#@}" ;;
+  esac
+done
 
 # Desired ordered item list.
 desired=()
@@ -143,6 +166,7 @@ for app in "${APPS[@]}"; do
   item="app.$(slugify "$app")"
   __app_icon "$app"; glyph="$icon_result"; font="$icon_font"
   cnt="${BADGE[$app]}"
+  tag="${TAG[$app]}"
 
   if [ "$app" = "$FOCUSED" ]; then
     appcol="$BG_BASE"; cntcol="$BG_BASE"
@@ -156,10 +180,12 @@ for app in "${APPS[@]}"; do
 
   # Focus the app (or relaunch it if it has since quit). Prefer the bundle id:
   # the process name doesn't always match the .app name (VS Code is "Code").
+  # Bundle-less processes (e.g. the Android emulator) can't be opened by name,
+  # so activate the running process instead.
   if [ -n "${BUNDLE[$app]}" ]; then
     click="open -b \"${BUNDLE[$app]}\""
   else
-    click="open -a \"$app\""
+    click="\"$APPS_BIN\" --activate \"$app\" || open -a \"$app\""
   fi
 
   if [ -n "$cnt" ]; then
@@ -167,6 +193,13 @@ for app in "${APPS[@]}"; do
       icon="$glyph" icon.font="$font" icon.color="$appcol"
       icon.padding_left=8 icon.padding_right=2
       label="$cnt" label.font="$CNTFONT" label.color="$cntcol"
+      label.drawing=on label.padding_right=8
+      "${bg[@]}" click_script="$click")
+  elif [ -n "$tag" ]; then
+    args+=(--set "$item"
+      icon="$glyph" icon.font="$font" icon.color="$appcol"
+      icon.padding_left=8 icon.padding_right=2
+      label="$tag" label.font="$CNTFONT" label.color="$appcol"
       label.drawing=on label.padding_right=8
       "${bg[@]}" click_script="$click")
   else
