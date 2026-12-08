@@ -106,7 +106,10 @@ return {
 
 			-- You can provide additional configuration to the handlers,
 			-- see mason-nvim-dap README for more information
-			handlers = {},
+			handlers = {
+				-- Skip mason's generic "Delve: ..." configs; nvim-dap-go sets up Go.
+				delve = function() end,
+			},
 
 			-- You'll need to check that you have the required things installed
 			-- online, please don't ask me how to install them :)
@@ -172,6 +175,44 @@ return {
 				detached = vim.fn.has("win32") == 0,
 			},
 		})
+
+		-- Replace dap-go's long default list with a short one. The defaults use
+		-- program=${file}, which breaks multi-file main packages (e.g. AoC
+		-- dayXX/part1.go has no main()). These build the whole package of the
+		-- current file and run in its dir, so relative paths like input.txt work.
+		dap.configurations.go = {
+			{
+				type = "go",
+				name = "Go: run package",
+				request = "launch",
+				program = "${fileDirname}",
+				cwd = "${fileDirname}",
+			},
+			{
+				type = "go",
+				name = "Go: run package on example.txt",
+				request = "launch",
+				program = "${fileDirname}",
+				cwd = "${fileDirname}",
+				args = { "-input", "example.txt" },
+			},
+			{
+				type = "go",
+				name = "Go: run package with args…",
+				request = "launch",
+				program = "${fileDirname}",
+				cwd = "${fileDirname}",
+				args = require("dap-go").get_arguments,
+			},
+			{
+				type = "go",
+				name = "Go: test package",
+				request = "launch",
+				mode = "test",
+				program = "${fileDirname}",
+				cwd = "${fileDirname}",
+			},
+		}
 
 		-- Install python specific config
 		require("dap-python").setup("python3")

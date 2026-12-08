@@ -16,9 +16,12 @@ local function refresh()
   vim.notify('Gradle assembleDebug...')
   vim.system({ './gradlew', 'assembleDebug' }, { cwd = root, text = true }, function(res)
     vim.schedule(function()
+      -- Restart the server even when the build fails: it was stopped above,
+      -- and a compile error in our own code shouldn't leave us without an
+      -- LSP. Resource tasks (R.string.*) run before compileKotlin, so the
+      -- generated code is usually fresh anyway.
       if res.code ~= 0 then
         vim.notify('Gradle build failed:\n' .. (res.stderr or ''):sub(-800), vim.log.levels.ERROR)
-        return
       end
       -- Drop the language server's cached workspace model.
       vim.fn.delete(vim.fn.expand '~/Library/Caches/JetBrains/IntelliJServer', 'rf')
