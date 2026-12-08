@@ -147,6 +147,7 @@ alias gg="lazygit"
 alias sp="spotify_player"
 alias oc="opencode"
 alias jarvis="claude"
+alias restart-sketchybar="brew services restart sketchybar"
 
 if [ -x "$(command -v eza)" ]; then
   alias l="eza --group-directories-first"
